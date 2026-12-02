@@ -41,6 +41,9 @@ impl NeuralApiProvider {
     /// Discover Neural API socket
     ///
     /// Searches for biomeos-neural-api-{family_id}.sock in standard locations.
+    /// On non-Unix platforms, also checks for `.port` files written by biomeOS
+    /// to find the TCP fallback port (the old primals may not hash to the same
+    /// port as biomeOS binds).
     ///
     /// # Errors
     /// Returns `DiscoveryError::NeuralApiNotFound` if no socket found, or health check fails.
@@ -51,31 +54,146 @@ impl NeuralApiProvider {
         );
 
         let socket_name = format!("{}-{}.sock", socket_roles::NEURAL_API, family);
+        let port_file_name = format!("neural-api-{}.port", family);
 
         // Search in standard locations
         let search_paths = Self::get_search_paths();
 
-        for base_path in search_paths {
+        for base_path in &search_paths {
+            // ── Port-file discovery (Windows TCP bridge) ──
+            // biomeOS writes a `.port` file with the TCP port number.
+            // This is the reliable way to find the Neural API on non-Unix
+            // platforms where UDS→TCP hash may not match.
+            let port_path = base_path.join(&port_file_name);
+            if port_path.exists() {
+                if let Ok(port_str) = std::fs::read_to_string(&port_path) {
+                    if let Ok(port) = port_str.trim().parse::<u16>() {
+                        info!(
+                            "🧠 Found Neural API port file: {} → TCP 127.0.0.1:{}",
+                            port_path.display(),
+                            port
+                        );
+                        // Use a synthetic socket path so health_check and call_method
+                        // go through the TCP transport via connect_transport.
+                        let provider = Self {
+                            socket_path: port_path.clone(),
+                            request_id: std::sync::atomic::AtomicU64::new(1),
+                        };
+                        // Override: connect via TCP directly for the health check
+                        match provider.call_method_tcp("127.0.0.1", port, "health", None).await {
+                            Ok(_) => {
+                                info!("🧠 Neural API healthy on TCP :{port}");
+                                // Store TCP info for subsequent calls
+                                return Ok(Self {
+                                    socket_path: Self::tcp_marker_path(port),
+                                    request_id: std::sync::atomic::AtomicU64::new(1),
+                                });
+                            }
+                            Err(e) => {
+                                debug!("Neural API port file found but health check failed: {e}");
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Socket-file discovery (Unix UDS or Windows marker) ──
             let socket_path = base_path.join(&socket_name);
             if socket_path.exists() {
                 info!("🧠 Found Neural API at: {}", socket_path.display());
 
-                // Test connectivity
                 let provider = Self {
                     socket_path: socket_path.clone(),
                     request_id: std::sync::atomic::AtomicU64::new(1),
                 };
 
-                // Verify it responds
-                provider.health_check().await?;
-
-                return Ok(provider);
+                match provider.health_check().await {
+                    Ok(_) => return Ok(provider),
+                    Err(e) => {
+                        debug!("Neural API socket found but health check failed: {e}");
+                    }
+                }
             }
         }
 
         Err(DiscoveryError::NeuralApiNotFound {
             socket_name: socket_name.clone(),
         })
+    }
+
+    /// Synthetic socket path that encodes a TCP port for call_method routing.
+    fn tcp_marker_path(port: u16) -> PathBuf {
+        PathBuf::from(format!("tcp:127.0.0.1:{port}"))
+    }
+
+    /// Call a method via direct TCP (bypassing UDS transport).
+    async fn call_method_tcp(
+        &self,
+        host: &str,
+        port: u16,
+        method: &str,
+        params: Option<Value>,
+    ) -> DiscoveryResult<Value> {
+        let id = self
+            .request_id
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+        let request = json!({
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params.unwrap_or_else(|| json!({})),
+            "id": id
+        });
+
+        let stream = tokio::net::TcpStream::connect(format!("{host}:{port}"))
+            .await
+            .map_err(DiscoveryError::Io)?;
+
+        let (reader_half, mut writer) = tokio::io::split(stream);
+        let request_str = serde_json::to_string(&request).map_err(DiscoveryError::Json)?;
+        writer
+            .write_all(request_str.as_bytes())
+            .await
+            .map_err(DiscoveryError::Io)?;
+        writer.write_all(b"\n").await.map_err(DiscoveryError::Io)?;
+
+        let mut reader = BufReader::new(reader_half);
+        let mut response_line = String::new();
+        reader
+            .read_line(&mut response_line)
+            .await
+            .map_err(DiscoveryError::Io)?;
+
+        let response: Value =
+            serde_json::from_str(&response_line).map_err(|e| DiscoveryError::ParseError {
+                data_type: "Neural API TCP response".to_owned(),
+                message: e.to_string(),
+            })?;
+
+        if let Some(error) = response.get("error") {
+            let msg = error
+                .get("message")
+                .and_then(|m| m.as_str())
+                .unwrap_or("Unknown error");
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "JSON-RPC error codes are in -32k range; i64 fits in i32"
+            )]
+            return Err(DiscoveryError::JsonRpcError {
+                code: error
+                    .get("code")
+                    .and_then(serde_json::Value::as_i64)
+                    .map(|c| c as i32),
+                message: msg.to_string(),
+            });
+        }
+
+        response
+            .get("result")
+            .cloned()
+            .ok_or_else(|| DiscoveryError::NoResultInResponse {
+                context: " (Neural API TCP)".to_owned(),
+            })
     }
 
     /// Get standard search paths for Unix sockets.
@@ -86,9 +204,22 @@ impl NeuralApiProvider {
     /// Send JSON-RPC request to Neural API
     /// Call a Neural API method (public for graph client)
     ///
+    /// Routes via TCP when the provider was discovered through a `.port` file
+    /// (socket_path starts with `tcp:`), otherwise uses UDS transport.
+    ///
     /// # Errors
     /// Returns `DiscoveryError` on connection, I/O, or JSON-RPC errors.
     pub async fn call_method(&self, method: &str, params: Option<Value>) -> DiscoveryResult<Value> {
+        // TCP marker path: "tcp:127.0.0.1:{port}" — route via direct TCP
+        let path_str = self.socket_path.to_string_lossy();
+        if let Some(addr) = path_str.strip_prefix("tcp:") {
+            if let Some((host, port_str)) = addr.rsplit_once(':') {
+                if let Ok(port) = port_str.parse::<u16>() {
+                    return self.call_method_tcp(host, port, method, params).await;
+                }
+            }
+        }
+
         let id = self
             .request_id
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);

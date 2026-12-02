@@ -16,6 +16,7 @@ pub mod scene_stream;
 mod tests;
 pub mod webgl_bridge;
 pub mod ws_handler;
+pub mod yggdrasil;
 
 pub use handlers::{build_response, is_ipynb};
 
@@ -312,6 +313,23 @@ pub async fn run(cfg: WebConfig<'_>, data_service: Arc<DataService>) -> Result<(
             });
         }
     }
+
+    // ── Yggdrasil: host-based routing tree ──
+    // Discover content branches from the workspace filesystem.
+    // Each domain is a node in the identity tree.
+    let workspace_root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let tree = Arc::new(yggdrasil::Yggdrasil::discover(&workspace_root));
+    for (host, branch) in &tree.branches {
+        if branch.proxy.is_some() {
+            tracing::info!(host, branch = %branch.name, "Yggdrasil branch (proxy)");
+        } else {
+            tracing::info!(host, branch = %branch.name, docroot = %branch.docroot.display(), "Yggdrasil branch");
+        }
+    }
+    let tree_layer = tree;
+    app = app.layer(axum::middleware::from_fn(move |req, next| {
+        yggdrasil::yggdrasil_middleware(Arc::clone(&tree_layer), req, next)
+    }));
 
     app = app
         .layer(CompressionLayer::new())
