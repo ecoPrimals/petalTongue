@@ -112,7 +112,7 @@ impl Default for SiteLayout {
     }
 }
 
-/// One nestgate.io tube page. The stage is empty; the page's own script fills it.
+/// One nestgate.io tube page. Stage pages leave `body` empty; the forge face fills it.
 pub struct NestgateFace {
     /// Output path at the site root.
     pub file: &'static str,
@@ -126,17 +126,19 @@ pub struct NestgateFace {
     pub pulse_extra: &'static str,
     /// Nav anchors. The current page carries `class="hot"`.
     pub links: &'static str,
-    /// Element id of the empty stage.
+    /// Element id of the stage.
     pub stage: &'static str,
+    /// Markup inside the stage. Empty when a script paints the stage.
+    pub body: &'static str,
     /// Script tags that bring the stage to life.
     pub scripts: &'static str,
     /// Extra head tags. Empty for every page except the front door.
     pub head_extra: &'static str,
 }
 
-/// The four short tube pages. Senses and paintings stay snapshot bodies.
+/// The tube pages plus the FORGE taxonomy face. Senses and paintings stay snapshot bodies.
 #[must_use]
-pub fn nestgate_faces() -> [NestgateFace; 4] {
+pub fn nestgate_faces() -> [NestgateFace; 5] {
     [
         NestgateFace {
             file: "index.html",
@@ -144,8 +146,9 @@ pub fn nestgate_faces() -> [NestgateFace; 4] {
             brand: "⬆ NESTGATE.IO · THE TUBE BODY",
             pill: "🦀 15/15 Primals · Klein CIS⇄TRANS",
             pulse_extra: "<span id=\"sn-heart\">♥ 72 BPM</span>\n<span id=\"sn-utc\">--:--:-- UTC</span>\n",
-            links: "<a href=\"./nestgate\" class=\"hot\">NestGate Tube</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#anderson\">⚖️ Anderson-QS</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./tube\">📺 Renvois CRT</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>\n<a href=\"./chipmunk\">🐿️ Chipmunk OTP</a>",
+            links: "<a href=\"./nestgate\" class=\"hot\">NestGate Tube</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#anderson\">⚖️ Anderson-QS</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./tube\">📺 Renvois CRT</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>\n<a href=\"./chipmunk\">🐿️ Chipmunk OTP</a>\n<a href=\"./forge\">🔩 FORGE</a>",
             stage: "ng-corona-stage",
+            body: "",
             scripts: "<script src=\"./static/js/nestgate-hud-bridge.js?v=9\"></script>\n<script src=\"./static/js/stereo-chiasm.js?v=9\"></script>\n<script src=\"./static/js/redox/nestgate-corona.js?v=9\"></script>\n",
             head_extra: "<meta name=\"description\" content=\"nestgate.io is Gaia's sovereign Klein-bottle CIS/TRANS membrane: 8 biological-computational layers, Ecliptic Sky Corona, Rapping Chipmunk OTP, and 4-Seat Torus HUD.\" />\n<meta name=\"robots\" content=\"index, follow, max-image-preview:large, max-snippet:-1\" />\n<link rel=\"canonical\" href=\"https://nestgate.io/\" />\n<link rel=\"sitemap\" type=\"application/xml\" href=\"https://nestgate.io/sitemap.xml\" />\n<meta property=\"og:type\" content=\"website\" />\n<meta property=\"og:site_name\" content=\"nestgate.io\" />\n<meta property=\"og:title\" content=\"nestgate.io — Sovereign Klein Surface &amp; 8-Layer Membrane\" />\n<meta property=\"og:description\" content=\"8 CIS/TRANS layers, Pure-Rust Ecliptic Sky Corona, Rapping Chipmunk Big Band OTP, and sovereign MCP membrane.\" />\n<meta property=\"og:url\" content=\"https://nestgate.io/\" />\n<meta property=\"og:image\" content=\"https://primals.eco/og-card.svg\" />\n",
         },
@@ -155,8 +158,9 @@ pub fn nestgate_faces() -> [NestgateFace; 4] {
             brand: "🧪 GAIA SIGNAL · PERIODIC ATOMIC TENSOR",
             pill: "⚛️ C·Fe·N·P·S = 144.902 g/mol",
             pulse_extra: "<span>|i^π| = 1.0000</span>\n<span id=\"sn-utc\">--:--:-- UTC</span>\n",
-            links: "<a href=\"./signal.html\" class=\"hot\">Atomic Signal</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#anderson\">⚖️ Anderson-QS</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./tube\">📺 Renvois CRT</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>",
+            links: "<a href=\"./signal.html\" class=\"hot\">Atomic Signal</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#anderson\">⚖️ Anderson-QS</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./tube\">📺 Renvois CRT</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>\n<a href=\"./forge\">🔩 FORGE</a>",
             stage: "sig-atomic-stage",
+            body: "",
             scripts: "<script src=\"./static/js/nestgate-hud-bridge.js?v=9\"></script>\n<script src=\"./static/js/stereo-chiasm.js?v=9\"></script>\n<script src=\"./static/js/redox/vine-gossip-deck.js?v=9\"></script>\n<script src=\"./static/js/redox/signal-atomic.js?v=9\"></script>\n",
             head_extra: "",
         },
@@ -166,8 +170,9 @@ pub fn nestgate_faces() -> [NestgateFace; 4] {
             brand: "🌍 GAIA ATLAS · SPHERICAL GEODESICS",
             pill: "📐 Girard Excess > 0°",
             pulse_extra: "<span id=\"sn-utc\">--:-- UTC</span>\n",
-            links: "<a href=\"./atlas\" class=\"hot\">Geodesic Atlas</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#ouroboros\">🐍 Ouroboros · Mercator</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./tube\">📺 Renvois CRT</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>",
+            links: "<a href=\"./atlas\" class=\"hot\">Geodesic Atlas</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#ouroboros\">🐍 Ouroboros · Mercator</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./tube\">📺 Renvois CRT</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>\n<a href=\"./forge\">🔩 FORGE</a>",
             stage: "atl-geodesic-stage",
+            body: "",
             scripts: "<script src=\"./static/js/nestgate-hud-bridge.js?v=9\"></script>\n<script src=\"./static/js/stereo-chiasm.js?v=9\"></script>\n<script src=\"./static/js/redox/atlas-geodesic.js?v=9\"></script>\n",
             head_extra: "",
         },
@@ -177,12 +182,84 @@ pub fn nestgate_faces() -> [NestgateFace; 4] {
             brand: "📺 GAIA TUBE · RENVOIS ARCHIVE",
             pill: "🍄 Diderot → Bush → Nelson",
             pulse_extra: "",
-            links: "<a href=\"./tube\" class=\"hot\">Renvois CRT</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#anderson\">⚖️ Anderson-QS</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>",
+            links: "<a href=\"./tube\" class=\"hot\">Renvois CRT</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#anderson\">⚖️ Anderson-QS</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>\n<a href=\"./forge\">🔩 FORGE</a>",
             stage: "tube-renvois-stage",
+            body: "",
             scripts: "<script src=\"./static/js/nestgate-hud-bridge.js?v=9\"></script>\n<script src=\"./static/js/stereo-chiasm.js?v=9\"></script>\n<script src=\"./static/js/redox/tube-renvois.js?v=9\"></script>\n",
             head_extra: "",
         },
+        NestgateFace {
+            file: "forge.html",
+            title: "nestgate.io · FORGE — org layers, type mix, three mirrors",
+            brand: "🔩 FORGE · ORG LAYERS",
+            pill: "89% Rust · 0.45% TS · 10.6% other",
+            pulse_extra: "<span>100–1000 line law</span>\n<span id=\"sn-utc\">--:-- UTC</span>\n",
+            links: "<a href=\"./forge\" class=\"hot\">🔩 FORGE</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./tube\">📺 Renvois CRT</a>",
+            stage: "forge-tree-stage",
+            body: nestgate_forge_body(),
+            scripts: "",
+            head_extra: "<meta name=\"description\" content=\"FORGE org layers: ecoPrimals, syntheticChemistry, sporeGarden, protoKarya, defendDetroit, amicusContra. Local and GitHub mirrors. Willis is another agent.\" />\n<link rel=\"canonical\" href=\"https://nestgate.io/forge\" />\n",
+        },
     ]
+}
+
+/// Markup for the FORGE taxonomy face. Numbers are the 2 December 2026 living census.
+#[must_use]
+pub const fn nestgate_forge_body() -> &'static str {
+    r#"<article class="sn-box">
+<h3>Org layers → system above</h3>
+<pre class="sn-kv" style="white-space:pre-wrap;line-height:1.45">
+                 nestgate.io / Gaia / hud
+                         ▲
+            petalTongue renders · wateringHole desk
+                         ▲
+     ┌───────────┬───────┴────────┬────────────┬──────────┐
+     │           │                │            │          │
+ecoPrimals  syntheticChemistry  sporeGarden  protoKarya  cases
+ primals       springs          growth        deploy     Detroit +
+ + desk                                         later     amicus
+</pre>
+<p class="sn-kv">Living files are Rust, rustScript, and Markdown. Size law: 100–1000 lines. Longer markdown is a bound book.</p>
+</article>
+<article class="sn-box">
+<h3>Type length by org</h3>
+<div class="sn-kv">
+<table style="width:100%;border-collapse:collapse;font-size:11px">
+<thead><tr><th align="left">Org</th><th align="right">.rs</th><th align="right">.ts</th><th align="right">other</th><th align="right">.md</th></tr></thead>
+<tbody>
+<tr><td>ecoPrimals</td><td align="right">3,658,490</td><td align="right">0</td><td align="right">45,657</td><td align="right">580,458</td></tr>
+<tr><td>syntheticChemistry</td><td align="right">1,277,696</td><td align="right">0</td><td align="right">122,709</td><td align="right">403,791</td></tr>
+<tr><td>protoKarya</td><td align="right">353,031</td><td align="right">0</td><td align="right">179,271</td><td align="right">177,805</td></tr>
+<tr><td>sporeGarden</td><td align="right">8,744</td><td align="right">26,562</td><td align="right">1,881</td><td align="right">3,206</td></tr>
+<tr><td>amicusContra</td><td align="right">0</td><td align="right">0</td><td align="right">23,738</td><td align="right">232,965</td></tr>
+<tr><td>defendDetroit</td><td align="right">3,540</td><td align="right">0</td><td align="right">16,874</td><td align="right">163,786</td></tr>
+</tbody>
+</table>
+<p style="margin-top:8px">Whole forge code mix: <strong>89% Rust</strong> · 0.45% TypeScript · 10.6% other. Destination is Rust + rustScript; other → 0.</p>
+</div>
+</article>
+<article class="sn-box">
+<h3>Three mirrors</h3>
+<div class="sn-kv">
+<p><strong>Local</strong> — <code>C:\Development\FORGE\&lt;org&gt;\&lt;repo&gt;</code>. This desk.</p>
+<p><strong>GitHub</strong> — living set matches local (48 repos). Fossils stay archived. <code>protoKarya/seaFloor</code> is held open on purpose.</p>
+<p><strong>Willis</strong> — VPS forge. Another agent. This desk mirrors local ↔ GitHub only.</p>
+<p>Canon: <a href="https://github.com/ecoPrimals/wateringHole/blob/main/foundations/REPO_FAMILY_TREE.md">REPO_FAMILY_TREE</a> · <a href="https://github.com/ecoPrimals/wateringHole/blob/main/foundations/FORGE_MIRRORS.md">FORGE_MIRRORS</a> · <a href="https://github.com/ecoPrimals/wateringHole/blob/main/foundations/PRIMAL_SPRING_GARDEN_TAXONOMY.md">TAXONOMY</a></p>
+</div>
+</article>
+<article class="sn-box">
+<h3>Living repos</h3>
+<pre class="sn-kv" style="white-space:pre-wrap;line-height:1.4">ecoPrimals/            wateringHole hud whitePaper biomeOS bearDog songBird nestGate
+                       toadStool barraCuda coralReef squirrel petalTongue skunkBat
+                       loamSpine rhizoCrypt sweetGrass bingoCube swarmVine nestgate.io
+syntheticChemistry/    ludoSpring hotSpring wetSpring neuralSpring healthSpring
+                       groundSpring airSpring primalSpring benchScale agentReagents ionChannel
+sporeGarden/           footPrint tideGlass kenshi.reborn
+protoKarya/            Gaia amoeba cellMembrane sporePrint sourDough metalForge coralForge rustChip
+defendDetroit/         publicRecord tuebor detroit
+amicusContra/          mi7-brief bluegate-tenancy guerillaGorilla lansingPride
+</pre>
+</article>"#
 }
 
 /// Emit one tube page. The sheet stays the served `senses-redox.css`, which is [`nestgate_css`].
@@ -211,7 +288,7 @@ pub fn render_nestgate_face(face: &NestgateFace) -> String {
 {pulse_extra}</div>
 </header>
 <main class="sn-wrap">
-<section id="{stage}"></section>
+<section id="{stage}">{body}</section>
 </main>
 {scripts}</body>
 </html>
@@ -222,6 +299,7 @@ pub fn render_nestgate_face(face: &NestgateFace) -> String {
         pulse_extra = face.pulse_extra,
         links = face.links,
         stage = face.stage,
+        body = face.body,
         scripts = face.scripts,
         head_extra = face.head_extra,
     )
@@ -671,7 +749,10 @@ mod tests {
     #[test]
     fn nestgate_faces_emit_the_four_tube_pages() {
         let faces = nestgate_faces();
-        assert_eq!(faces.len(), 4);
+        assert_eq!(faces.len(), 5);
+        let forge = faces.iter().find(|f| f.file == "forge.html").expect("forge face");
+        assert!(forge.body.contains("ecoPrimals"));
+        assert!(forge.body.contains("Willis"));
         for face in &faces {
             let page = render_nestgate_face(face);
             assert!(page.contains(&format!("id=\"{}\"", face.stage)));
@@ -679,6 +760,7 @@ mod tests {
             assert!(page.contains("senses-redox.css"));
             assert!(page.contains("class=\"sn-top\""));
             assert!(page.contains("class=\"hot\""));
+            assert!(page.contains("./forge"));
         }
     }
 
