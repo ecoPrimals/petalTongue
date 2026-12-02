@@ -207,9 +207,9 @@ pub fn nestgate_faces() -> [NestgateFace; 5] {
 #[must_use]
 pub const fn nestgate_forge_body() -> &'static str {
     r#"<article class="sn-box" style="border-color:#fde047;background:rgba(253,224,71,0.06)">
-<h3>Where this page lives</h3>
+<h3>One home</h3>
 <div class="sn-kv">
-<p><code>nestgate.io/forge</code> is painted by the Gaia/Cloudflare gate. The unpainted taxonomy is <a href="https://ecoprimals.github.io/nestgate.io/forge/"><strong>ecoprimals.github.io/nestgate.io/forge/</strong></a>.</p>
+<p>Origin: <code>ecoPrimals/nestgate.io</code>. Face: <a href="https://ecoprimals.github.io/nestgate.io/forge/"><strong>ecoprimals.github.io/nestgate.io/forge/</strong></a>. The hostname <code>nestgate.io</code> is a visit that paints the corona — not a second home. Law: wateringHole <code>SINGLE_HOME.md</code>.</p>
 </div>
 </article>
 <article class="sn-box">
