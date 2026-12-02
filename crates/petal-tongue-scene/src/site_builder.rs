@@ -112,6 +112,121 @@ impl Default for SiteLayout {
     }
 }
 
+/// One nestgate.io tube page. The stage is empty; the page's own script fills it.
+pub struct NestgateFace {
+    /// Output path at the site root.
+    pub file: &'static str,
+    /// Document title.
+    pub title: &'static str,
+    /// Header brand line.
+    pub brand: &'static str,
+    /// Pill in the pulse row.
+    pub pill: &'static str,
+    /// Extra pulse markup after the pill. Empty when the pill is the whole row.
+    pub pulse_extra: &'static str,
+    /// Nav anchors. The current page carries `class="hot"`.
+    pub links: &'static str,
+    /// Element id of the empty stage.
+    pub stage: &'static str,
+    /// Script tags that bring the stage to life.
+    pub scripts: &'static str,
+    /// Extra head tags. Empty for every page except the front door.
+    pub head_extra: &'static str,
+}
+
+/// The four short tube pages. Senses and paintings stay snapshot bodies.
+#[must_use]
+pub fn nestgate_faces() -> [NestgateFace; 4] {
+    [
+        NestgateFace {
+            file: "index.html",
+            title: "nestgate.io — Sovereign Klein Surface, 8-Layer Body & MCP Membrane",
+            brand: "⬆ NESTGATE.IO · THE TUBE BODY",
+            pill: "🦀 15/15 Primals · Klein CIS⇄TRANS",
+            pulse_extra: "<span id=\"sn-heart\">♥ 72 BPM</span>\n<span id=\"sn-utc\">--:--:-- UTC</span>\n",
+            links: "<a href=\"./nestgate\" class=\"hot\">NestGate Tube</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#anderson\">⚖️ Anderson-QS</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./tube\">📺 Renvois CRT</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>\n<a href=\"./chipmunk\">🐿️ Chipmunk OTP</a>",
+            stage: "ng-corona-stage",
+            scripts: "<script src=\"./static/js/nestgate-hud-bridge.js?v=9\"></script>\n<script src=\"./static/js/stereo-chiasm.js?v=9\"></script>\n<script src=\"./static/js/redox/nestgate-corona.js?v=9\"></script>\n",
+            head_extra: "<meta name=\"description\" content=\"nestgate.io is Gaia's sovereign Klein-bottle CIS/TRANS membrane: 8 biological-computational layers, Ecliptic Sky Corona, Rapping Chipmunk OTP, and 4-Seat Torus HUD.\" />\n<meta name=\"robots\" content=\"index, follow, max-image-preview:large, max-snippet:-1\" />\n<link rel=\"canonical\" href=\"https://nestgate.io/\" />\n<link rel=\"sitemap\" type=\"application/xml\" href=\"https://nestgate.io/sitemap.xml\" />\n<meta property=\"og:type\" content=\"website\" />\n<meta property=\"og:site_name\" content=\"nestgate.io\" />\n<meta property=\"og:title\" content=\"nestgate.io — Sovereign Klein Surface &amp; 8-Layer Membrane\" />\n<meta property=\"og:description\" content=\"8 CIS/TRANS layers, Pure-Rust Ecliptic Sky Corona, Rapping Chipmunk Big Band OTP, and sovereign MCP membrane.\" />\n<meta property=\"og:url\" content=\"https://nestgate.io/\" />\n<meta property=\"og:image\" content=\"https://primals.eco/og-card.svg\" />\n",
+        },
+        NestgateFace {
+            file: "signal.html",
+            title: "gaia · Sovereign Atomic Signal (C·Fe·N·P·S · |i^π|=1.0 · PBH Compass)",
+            brand: "🧪 GAIA SIGNAL · PERIODIC ATOMIC TENSOR",
+            pill: "⚛️ C·Fe·N·P·S = 144.902 g/mol",
+            pulse_extra: "<span>|i^π| = 1.0000</span>\n<span id=\"sn-utc\">--:--:-- UTC</span>\n",
+            links: "<a href=\"./signal.html\" class=\"hot\">Atomic Signal</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#anderson\">⚖️ Anderson-QS</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./tube\">📺 Renvois CRT</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>",
+            stage: "sig-atomic-stage",
+            scripts: "<script src=\"./static/js/nestgate-hud-bridge.js?v=9\"></script>\n<script src=\"./static/js/stereo-chiasm.js?v=9\"></script>\n<script src=\"./static/js/redox/vine-gossip-deck.js?v=9\"></script>\n<script src=\"./static/js/redox/signal-atomic.js?v=9\"></script>\n",
+            head_extra: "",
+        },
+        NestgateFace {
+            file: "atlas.html",
+            title: "gaia · Sovereign Geodesic Atlas (Spherical Triangle & Solar Time-Travel)",
+            brand: "🌍 GAIA ATLAS · SPHERICAL GEODESICS",
+            pill: "📐 Girard Excess > 0°",
+            pulse_extra: "<span id=\"sn-utc\">--:-- UTC</span>\n",
+            links: "<a href=\"./atlas\" class=\"hot\">Geodesic Atlas</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#ouroboros\">🐍 Ouroboros · Mercator</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./tube\">📺 Renvois CRT</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>",
+            stage: "atl-geodesic-stage",
+            scripts: "<script src=\"./static/js/nestgate-hud-bridge.js?v=9\"></script>\n<script src=\"./static/js/stereo-chiasm.js?v=9\"></script>\n<script src=\"./static/js/redox/atlas-geodesic.js?v=9\"></script>\n",
+            head_extra: "",
+        },
+        NestgateFace {
+            file: "tube.html",
+            title: "gaia · CRT Archive & Diderot Renvois de Choses (sporePrint Knowledge Graph)",
+            brand: "📺 GAIA TUBE · RENVOIS ARCHIVE",
+            pill: "🍄 Diderot → Bush → Nelson",
+            pulse_extra: "",
+            links: "<a href=\"./tube\" class=\"hot\">Renvois CRT</a>\n<a href=\"./senses\">🦨 Senses HUD</a>\n<a href=\"./senses#anderson\">⚖️ Anderson-QS</a>\n<a href=\"./nestgate\">⬆ NestGate Tube</a>\n<a href=\"./signal.html\">🧪 Atomic Signal</a>\n<a href=\"./atlas\">🌍 Geodesic Atlas</a>\n<a href=\"./paintings\">🎨 365 Paintings</a>",
+            stage: "tube-renvois-stage",
+            scripts: "<script src=\"./static/js/nestgate-hud-bridge.js?v=9\"></script>\n<script src=\"./static/js/stereo-chiasm.js?v=9\"></script>\n<script src=\"./static/js/redox/tube-renvois.js?v=9\"></script>\n",
+            head_extra: "",
+        },
+    ]
+}
+
+/// Emit one tube page. The sheet stays the served `senses-redox.css`, which is [`nestgate_css`].
+#[must_use]
+pub fn render_nestgate_face(face: &NestgateFace) -> String {
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<script src="./static/js/gaia-hoist.js"></script>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{title}</title>
+{head_extra}<link rel="stylesheet" href="./static/css/senses-redox.css?v=9" />
+</head>
+<body>
+<header class="sn-top">
+<div class="sn-brand">
+<strong>{brand}</strong>
+<nav class="sn-links">
+{links}
+</nav>
+</div>
+<div class="sn-pulse">
+<span class="sn-pill">{pill}</span>
+{pulse_extra}</div>
+</header>
+<main class="sn-wrap">
+<section id="{stage}"></section>
+</main>
+{scripts}</body>
+</html>
+"#,
+        title = html_escape(face.title),
+        brand = html_escape(face.brand),
+        pill = html_escape(face.pill),
+        pulse_extra = face.pulse_extra,
+        links = face.links,
+        stage = face.stage,
+        scripts = face.scripts,
+        head_extra = face.head_extra,
+    )
+}
+
 impl SiteLayout {
     /// The nestgate.io tube face. Chrome is this layout, not a second stylesheet.
     #[must_use]
@@ -551,6 +666,20 @@ mod tests {
         let home = String::from_utf8(site.files["index.html"].to_vec()).unwrap();
         assert!(home.contains("site-nav"));
         assert!(home.contains("About"));
+    }
+
+    #[test]
+    fn nestgate_faces_emit_the_four_tube_pages() {
+        let faces = nestgate_faces();
+        assert_eq!(faces.len(), 4);
+        for face in &faces {
+            let page = render_nestgate_face(face);
+            assert!(page.contains(&format!("id=\"{}\"", face.stage)));
+            assert!(page.contains("gaia-hoist.js"));
+            assert!(page.contains("senses-redox.css"));
+            assert!(page.contains("class=\"sn-top\""));
+            assert!(page.contains("class=\"hot\""));
+        }
     }
 
     #[test]
