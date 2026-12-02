@@ -206,7 +206,13 @@ pub fn nestgate_faces() -> [NestgateFace; 5] {
 /// Markup for the FORGE taxonomy face. Numbers are the 2 December 2026 living census.
 #[must_use]
 pub const fn nestgate_forge_body() -> &'static str {
-    r#"<article class="sn-box">
+    r#"<article class="sn-box" style="border-color:#fde047;background:rgba(253,224,71,0.06)">
+<h3>Where this page lives</h3>
+<div class="sn-kv">
+<p><code>nestgate.io/forge</code> is painted by the Gaia/Cloudflare gate. The unpainted taxonomy is <a href="https://ecoprimals.github.io/nestgate.io/forge/"><strong>ecoprimals.github.io/nestgate.io/forge/</strong></a>.</p>
+</div>
+</article>
+<article class="sn-box">
 <h3>Org layers → system above</h3>
 <pre class="sn-kv" style="white-space:pre-wrap;line-height:1.45">
                  nestgate.io / Gaia / hud
