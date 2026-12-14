@@ -145,6 +145,31 @@ fn render_binding_bar() {
 }
 
 #[test]
+fn fao56_receipt_renders_recorded_hundredths() {
+    // Values are the 2026-12-14 penman_monteith.py receipt, not a second equation.
+    // Paper hundredths: Bangkok 5.72, Uccle 3.88, Lyon 4.56. Computed: 5.7161, 3.8803, 4.5604.
+    let binding = r#"{
+        "channel_type": "bar",
+        "id": "fao56-et0",
+        "label": "FAO-56 ET0 computed",
+        "unit": "mm/day",
+        "categories": ["Bangkok", "Uccle", "Lyon"],
+        "values": [5.7161, 3.8803, 4.5604]
+    }"#;
+    let svg = render_binding(binding, "ecology");
+    assert_svg(&svg);
+    let text = render_binding_to_modality(binding, "ecology", "description");
+    assert_no_error(&text);
+    let dir = std::path::Path::new(r"N:\wave-s-work");
+    if dir.is_dir() {
+        std::fs::write(dir.join("fao56-binding.json"), binding).expect("write binding");
+        std::fs::write(dir.join("fao56.svg"), &svg).expect("write svg");
+        std::fs::write(dir.join("fao56-description.txt"), &text).expect("write description");
+    }
+    assert!(svg.contains("<svg"), "svg bytes {}", svg.len());
+}
+
+#[test]
 fn render_binding_gauge() {
     let binding = r#"{
         "channel_type": "gauge",
@@ -420,6 +445,36 @@ fn render_binding_to_modality_audio() {
 }
 
 // ── Site builder tests ───────────────────────────────────────────
+
+#[test]
+fn fao56_sitebuilder_preview() {
+    use crate::build_site;
+    let content = serde_json::json!({
+        "pages": [{
+            "Page": {
+                "meta": {
+                    "title": "FAO-56 ET0",
+                    "path": "/",
+                    "description": "Recorded Penman-Monteith receipt"
+                },
+                "body": [{"Paragraph": {"inlines": [{"Text": "Computed ET0 mm/day: Bangkok 5.7161 (paper 5.72), Uccle 3.8803 (paper 3.88), Lyon 4.5604 (paper 4.56). 64/64 against the committed benchmark. This page does not recompute the equation."}]}}]
+            }
+        }],
+        "nav": [],
+        "search_index": [],
+        "entity_registry": {}
+    });
+    let result = build_site(&serde_json::to_string(&content).unwrap(), "");
+    assert!(!result.contains("\"error\""), "{result}");
+    let v: serde_json::Value = serde_json::from_str(&result).unwrap();
+    let html = v["files"]["index.html"].as_str().unwrap();
+    assert!(html.contains("5.7161"));
+    assert!(html.contains("64/64"));
+    let dir = std::path::Path::new(r"N:\wave-s-work\sitebuilder-fao56");
+    if let Ok(()) = std::fs::create_dir_all(dir) {
+        std::fs::write(dir.join("index.html"), html).expect("write sitebuilder preview");
+    }
+}
 
 #[test]
 fn build_site_produces_html_files() {
