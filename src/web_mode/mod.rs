@@ -286,7 +286,10 @@ pub async fn run(cfg: WebConfig<'_>, data_service: Arc<DataService>) -> Result<(
             content_direct::content_direct_fallback(req, Arc::clone(&state), cache_ttl)
         });
     } else {
-        app = app.route("/", get(index_handler));
+        // SPA + docroot: `/` is the composition index (FootPrint etc.), not the PT dashboard.
+        if !(spa && cfg.docroot.is_some()) {
+            app = app.route("/", get(index_handler));
+        }
         if let Some(ref docroot) = cfg.docroot {
             let docroot_path = std::path::Path::new(docroot);
             if !docroot_path.is_dir() {
@@ -301,6 +304,14 @@ pub async fn run(cfg: WebConfig<'_>, data_service: Arc<DataService>) -> Result<(
             );
             let docroot_owned = docroot.clone();
             let nb = Arc::clone(&nb_config);
+            if spa {
+                // Explicit `/` → docroot/index.html so composition owns the root.
+                let index_file = docroot_path.join("index.html");
+                app = app.route_service(
+                    "/",
+                    tower_http::services::ServeFile::new(index_file),
+                );
+            }
             app = app.fallback(move |req: axum::extract::Request| {
                 docroot_fallback(
                     req,
