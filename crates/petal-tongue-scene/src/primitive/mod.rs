@@ -29,6 +29,20 @@ impl Color {
     pub const WHITE: Self = Self::rgb(1.0, 1.0, 1.0);
     pub const TRANSPARENT: Self = Self::rgba(0.0, 0.0, 0.0, 0.0);
 
+    /// Ink that stays readable on this color, using relative luminance.
+    ///
+    /// Shared by every domain palette. A light chart panel keeps dark ink.
+    /// A dark chart panel keeps light ink. Callers paint the panel first.
+    #[must_use]
+    pub fn ink_on(self) -> Self {
+        let luminance = 0.2126 * self.r + 0.7152 * self.g + 0.0722 * self.b;
+        if luminance > 0.55 {
+            Self::BLACK
+        } else {
+            Self::WHITE
+        }
+    }
+
     /// Convert from 8-bit RGBA.
     #[must_use]
     pub fn from_rgba8(r: u8, g: u8, b: u8, a: u8) -> Self {

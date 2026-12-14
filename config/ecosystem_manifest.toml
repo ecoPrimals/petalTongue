@@ -1,0 +1,33 @@
+# northGate local mesh — RTX 5090 for petalTongue GPU render
+# discovered by ManifestMeshTopology::discover() next to petaltongue.exe
+
+[gates.northGate]
+zone = "lan"
+lan_ip = "192.168.4.147"
+enrollment = "enrolled"
+nucleus_count = 15
+role = "Tower compute + GPU render"
+kderm_layer = "brain"
+gpu_target = "sm_120"
+x = 220.0
+y = 180.0
+
+[gates.eastGate]
+zone = "lan"
+lan_ip = "192.168.4.248"
+enrollment = "enrolled"
+nucleus_count = 0
+role = "Node · cortex"
+kderm_layer = "brain"
+x = 420.0
+y = 180.0
+
+[gates.grapheneGate]
+zone = "lan"
+lan_ip = "192.168.4.9"
+enrollment = "mesh_live"
+nucleus_count = 0
+role = "π-Body · Pixel"
+kderm_layer = "skin"
+x = 320.0
+y = 320.0

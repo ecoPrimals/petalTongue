@@ -308,6 +308,14 @@ mod tests {
     }
 
     #[test]
+    fn ink_follows_chart_background_luminance() {
+        assert_eq!(ECOLOGY.chart_bg.ink_on(), Color::BLACK);
+        assert_eq!(AGRICULTURE.chart_bg.ink_on(), Color::BLACK);
+        assert_eq!(PHYSICS.chart_bg.ink_on(), Color::WHITE);
+        assert_eq!(NEURAL.chart_bg.ink_on(), Color::WHITE);
+    }
+
+    #[test]
     fn unknown_domain_falls_back_to_measurement() {
         assert_eq!(palette_for_domain("unknown").domain, "measurement");
     }

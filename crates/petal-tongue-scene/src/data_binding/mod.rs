@@ -85,13 +85,19 @@ impl DataBindingCompiler {
                 label,
                 categories,
                 values,
+                unit,
                 normalization,
                 ..
             } => {
+                let title = if unit.is_empty() {
+                    label.clone()
+                } else {
+                    format!("{label} ({unit})")
+                };
                 let expr = GrammarExpr::new(id.as_str(), GeometryType::Bar)
                     .with_x("x")
                     .with_y("y")
-                    .with_title(label.as_str())
+                    .with_title(title.as_str())
                     .with_scale("x", ScaleType::Categorical)
                     .with_scale("y", ScaleType::Linear);
                 let expr = if let Some(d) = domain {

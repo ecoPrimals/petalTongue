@@ -5,9 +5,9 @@
 use serde_json::Value;
 
 use crate::domain_palette::palette_for_domain;
-use crate::grammar::{CoordinateSystem, GrammarExpr};
+use crate::grammar::{CoordinateSystem, GrammarExpr, ScaleType};
 use crate::math::{Axes, MathObject};
-use crate::primitive::{AnchorPoint, Color, LineCap, LineJoin, Primitive, StrokeStyle};
+use crate::primitive::{AnchorPoint, LineCap, LineJoin, Primitive, StrokeStyle};
 use crate::scene_graph::{SceneGraph, SceneNode};
 use crate::transform::Camera;
 
@@ -49,7 +49,27 @@ impl GrammarCompiler {
             points.push([x, y]);
         }
 
-        let axes = Axes::from_data(&points);
+        let categorical_x = expr.scales.iter().any(|scale| {
+            scale.variable == "x" && scale.scale_type == ScaleType::Categorical
+        });
+        let mut axes = if categorical_x {
+            let labels: Vec<String> = data
+                .iter()
+                .map(|row| {
+                    row.get("label")
+                        .and_then(Value::as_str)
+                        .or_else(|| row.get("x").and_then(Value::as_str))
+                        .unwrap_or("")
+                        .to_owned()
+                })
+                .collect();
+            let ys: Vec<f64> = points.iter().map(|point| point[1]).collect();
+            Axes::from_categories(&labels, &ys)
+        } else {
+            Axes::from_data(&points)
+        };
+        let ink = palette.chart_bg.ink_on();
+        axes.color = ink;
 
         let stroke = StrokeStyle {
             color: palette.primary,
@@ -64,6 +84,18 @@ impl GrammarCompiler {
         let mut main_prims = primitives;
         main_prims.extend(axes_prims);
 
+        let background = SceneNode::new("chart-background").with_primitive(Primitive::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 800.0,
+            height: 600.0,
+            fill: Some(palette.chart_bg),
+            stroke: None,
+            corner_radius: 0.0,
+            data_id: Some("chart-background".to_owned()),
+        });
+        graph.add_to_root(background);
+
         let main_node = SceneNode::new("main").with_primitives(main_prims);
         graph.add_to_root(main_node);
 
@@ -73,7 +105,7 @@ impl GrammarCompiler {
                 y: axes.origin.1 - axes.height - 20.0,
                 content: title.clone(),
                 font_size: 16.0,
-                color: Color::BLACK,
+                color: ink,
                 anchor: AnchorPoint::BottomCenter,
                 bold: true,
                 italic: false,

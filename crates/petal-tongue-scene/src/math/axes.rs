@@ -151,6 +151,12 @@ pub struct Axes {
     pub show_labels: bool,
     /// Font size for labels.
     pub label_font_size: f64,
+    /// Category names for a categorical x axis, in data order.
+    ///
+    /// When this is non-empty, x ticks are these names at positions
+    /// `0, 1, …` rather than a numeric number line.
+    #[serde(default)]
+    pub x_categories: Vec<String>,
 }
 
 impl Default for Axes {
@@ -164,6 +170,7 @@ impl Default for Axes {
             color: Color::BLACK,
             show_labels: true,
             label_font_size: 12.0,
+            x_categories: Vec::new(),
         }
     }
 }
@@ -244,6 +251,51 @@ impl Axes {
             color: Color::BLACK,
             show_labels: true,
             label_font_size: 10.0,
+            x_categories: Vec::new(),
+        }
+    }
+
+    /// Axes whose x positions are category identities, not a numeric index.
+    ///
+    /// Category `i` is centered at data x = `i`. The x domain is
+    /// `[-0.5, n - 0.5]` so a bar at each integer sits in its own band.
+    /// The y axis stays a numeric scale fitted to `y_values`.
+    #[must_use]
+    pub fn from_categories(labels: &[String], y_values: &[f64]) -> Self {
+        let n = labels.len().max(1);
+        let mut y_min = 0.0_f64;
+        let mut y_max = f64::NEG_INFINITY;
+        for y in y_values {
+            if y.is_finite() {
+                y_min = y_min.min(*y);
+                y_max = y_max.max(*y);
+            }
+        }
+        if !y_max.is_finite() {
+            y_max = 1.0;
+        }
+        if y_min >= 0.0 {
+            y_min = 0.0;
+        }
+        if (y_max - y_min).abs() < f64::EPSILON {
+            y_max = y_min + 1.0;
+        }
+        y_max += (y_max - y_min) * 0.05;
+        let y_step = nice_tick_step(y_min, y_max, 6);
+        y_min = (y_min / y_step).floor() * y_step;
+        y_max = (y_max / y_step).ceil() * y_step;
+        #[expect(clippy::cast_precision_loss, reason = "category count fits in f64")]
+        let n_f = n as f64;
+        Self {
+            x_range: (-0.5, n_f - 0.5, 1.0),
+            y_range: (y_min, y_max, y_step),
+            origin: (60.0, 360.0),
+            width: 340.0,
+            height: 300.0,
+            color: Color::BLACK,
+            show_labels: true,
+            label_font_size: 10.0,
+            x_categories: labels.to_vec(),
         }
     }
 
@@ -297,38 +349,65 @@ impl MathObject for Axes {
             closed: false,
             data_id: None,
         });
-        // X ticks
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "tick count bounded by axis range"
-        )]
-        let x_n_ticks = ((x_max - x_min) / x_step).max(0.0).floor() as usize + 1;
-        for i in 0..x_n_ticks {
-            #[expect(clippy::cast_precision_loss, reason = "tick position: f64 sufficient")]
-            let v = (i as f64).mul_add(x_step, x_min);
-            if v > x_max + f64::EPSILON {
-                break;
-            }
-            let (sx, _) = self.data_to_screen(v, 0.0);
-            prims.push(Primitive::Line {
-                points: vec![[sx, oy], [sx, oy + 5.0]],
-                stroke,
-                closed: false,
-                data_id: None,
-            });
-            if self.show_labels {
-                prims.push(Primitive::Text {
-                    x: sx,
-                    y: oy + 8.0,
-                    content: format_tick(v, x_step),
-                    font_size: self.label_font_size,
-                    color: self.color,
-                    anchor: AnchorPoint::TopCenter,
-                    bold: false,
-                    italic: false,
+        if self.x_categories.is_empty() {
+            // X ticks
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "tick count bounded by axis range"
+            )]
+            let x_n_ticks = ((x_max - x_min) / x_step).max(0.0).floor() as usize + 1;
+            for i in 0..x_n_ticks {
+                #[expect(clippy::cast_precision_loss, reason = "tick position: f64 sufficient")]
+                let v = (i as f64).mul_add(x_step, x_min);
+                if v > x_max + f64::EPSILON {
+                    break;
+                }
+                let (sx, _) = self.data_to_screen(v, 0.0);
+                prims.push(Primitive::Line {
+                    points: vec![[sx, oy], [sx, oy + 5.0]],
+                    stroke,
+                    closed: false,
                     data_id: None,
                 });
+                if self.show_labels {
+                    prims.push(Primitive::Text {
+                        x: sx,
+                        y: oy + 8.0,
+                        content: format_tick(v, x_step),
+                        font_size: self.label_font_size,
+                        color: self.color,
+                        anchor: AnchorPoint::TopCenter,
+                        bold: false,
+                        italic: false,
+                        data_id: None,
+                    });
+                }
+            }
+        } else {
+            for (i, label) in self.x_categories.iter().enumerate() {
+                #[expect(clippy::cast_precision_loss, reason = "category index fits in f64")]
+                let v = i as f64;
+                let (sx, _) = self.data_to_screen(v, 0.0);
+                prims.push(Primitive::Line {
+                    points: vec![[sx, oy], [sx, oy + 5.0]],
+                    stroke,
+                    closed: false,
+                    data_id: None,
+                });
+                if self.show_labels {
+                    prims.push(Primitive::Text {
+                        x: sx,
+                        y: oy + 8.0,
+                        content: label.clone(),
+                        font_size: self.label_font_size,
+                        color: self.color,
+                        anchor: AnchorPoint::TopCenter,
+                        bold: false,
+                        italic: false,
+                        data_id: Some(label.clone()),
+                    });
+                }
             }
         }
         // X arrow head

@@ -2,9 +2,9 @@
 //! Integration tests for WASM rendering entry points.
 
 use crate::{
-    compile_scene, render_binding, render_binding_to_modality, render_binding_with_thresholds,
-    render_bindings, render_dashboard, render_grammar, render_grammar_to_modality, render_scene,
-    render_scene_to_modality, validate_grammar, version,
+    compile_scene, render_binding, render_binding_to_modality, render_binding_webgl,
+    render_binding_with_thresholds, render_bindings, render_dashboard, render_grammar,
+    render_grammar_to_modality, render_scene, render_scene_to_modality, validate_grammar, version,
 };
 
 const GRAMMAR: &str = r#"{
@@ -158,6 +158,15 @@ fn fao56_receipt_renders_recorded_hundredths() {
     }"#;
     let svg = render_binding(binding, "ecology");
     assert_svg(&svg);
+    assert!(svg.contains("Bangkok") && svg.contains("Uccle") && svg.contains("Lyon"), "{svg}");
+    assert!(svg.contains("mm/day"), "{svg}");
+    assert!(!svg.contains(">0.2<"), "categorical axis became a number line: {svg}");
+    assert!(
+        svg.contains("rgb(247,249,244)"),
+        "ecology chart panel missing: {svg}"
+    );
+    let webgl = render_binding_webgl(binding, "ecology");
+    assert!(!webgl.contains("\"error\""), "{webgl}");
     let text = render_binding_to_modality(binding, "ecology", "description");
     assert_no_error(&text);
     let dir = std::path::Path::new(r"N:\wave-s-work");
