@@ -176,7 +176,12 @@ pub fn render_binding_webgl(binding_json: &str, domain: &str) -> String {
     let grammar = GrammarCompiler::new();
     let scene = grammar.compile(&expr, &data);
 
-    scene_to_webgl(&scene)
+    let ir = scene_to_webgl(&scene);
+    const IR_CAP: usize = 1_500_000;
+    if ir.len() > IR_CAP {
+        return format!("{{\"error\":\"ir refused\",\"bytes\":{}}}", ir.len());
+    }
+    ir
 }
 
 /// Render a `ColorGrid` binding to WebGL for bingoCube commitment visualization.
