@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! The Gaia IDE in a window of its own.
+//! The local face, drawn by petalTongue.
 //!
-//! `gaia-ide` (in biomeOS) is the part that reads files, runs tools and
-//! reaches Gaia; until now its only face was a page in a browser. This is
-//! a second face: a native window, drawn here, that talks to the same
-//! server on this device with the same session token. The window frame,
-//! its buttons and its place on the screen are the desktop's own.
+//! The browser HUD (`gaia-hud-rs`) and the browser IDE page (`gaia-ide`)
+//! are the meal. This window is the remake: it talks to that same server
+//! on this device, and the server reports the Nucleus that is here
+//! (tower, node, nest, squirrel). The one-dot die is the free space of
+//! the bingo board; it walks the open files. The window frame, its
+//! buttons and its place on the screen are the desktop's own.
 //!
 //! - [`state`]: what the window knows and how it changes (no drawing, no
 //!   network; this is where the tests are)
@@ -13,9 +14,17 @@
 //! - [`link`]: the line to the server, on background threads
 //! - [`http`]: the few plain HTTP requests the link makes
 
+mod body;
+mod desk_records;
+mod easel;
+mod ring;
+pub use desk_records::{experiments_page, foundation_page};
 pub mod http;
 pub mod link;
+pub mod mesh;
+pub mod paste;
 pub mod state;
+pub mod through;
 pub mod view;
 
 #[cfg(test)]
@@ -35,7 +44,7 @@ use state::{Action, Event, State};
 pub const APP_ID: &str = "gaia-ide";
 
 /// The window's title.
-pub const TITLE: &str = "Gaia IDE";
+pub const TITLE: &str = "Lower Willis";
 
 /// How the window was asked for.
 #[derive(Debug, Clone, Default)]
@@ -110,6 +119,24 @@ impl Session {
                 Action::Reach => self.link.reach(),
                 Action::Agent(message) => self.link.agent(&message),
                 Action::Changes(path) => self.link.changes(path),
+                Action::Willis(command) => self.link.willis(command),
+                Action::Stage(path) => {
+                    if let state::GitChanges::Ready(report) = &self.state.changes
+                        && let Some(repo) = &report.repo
+                    {
+                        self.link.stage(repo.clone(), path);
+                    }
+                }
+                Action::Commit(message) => {
+                    if let state::GitChanges::Ready(report) = &self.state.changes
+                        && let Some(repo) = &report.repo
+                    {
+                        self.link.commit(repo.clone(), message);
+                    }
+                }
+                Action::ShellOpen => self.link.shell_open(&self.state.workspace),
+                Action::ShellLine(line) => self.link.shell_line(line),
+                Action::Seats => self.link.seats(),
             }
         }
     }
@@ -173,6 +200,15 @@ impl IdeApp {
 impl eframe::App for IdeApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.session.take_in();
+        // Use the existing per-file save/discard prompt on a window close too.
+        if ctx.input(|i| i.viewport().close_requested()) {
+            let state = &mut self.session.state;
+            if let Some(n) = state.buffers.iter().position(state::Buffer::dirty) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                state.board.clear();
+                state.want_close(n);
+            }
+        }
         let asked = view::draw(ctx, &mut self.session.state);
         self.session.carry_out(asked);
     }

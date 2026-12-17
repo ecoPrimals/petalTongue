@@ -44,6 +44,10 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 chrono = { workspace = true }
 eframe = { workspace = true }
+arboard = { version = "3.7", features = ["image-data"] }
+clipboard-win = "5.4"
+device_query = "2"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 egui = { workspace = true }
 egui_extras = { workspace = true }  # For table widgets in process viewer
 uuid = { workspace = true }

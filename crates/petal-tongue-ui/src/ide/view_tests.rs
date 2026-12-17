@@ -8,7 +8,7 @@
 use serde_json::json;
 
 use super::super::picture;
-use super::super::state::{Action, Entry, Event, Model, NotSaved, State};
+use super::super::state::{Action, Entry, Event, Model, NotSaved, Nucleus, State};
 use super::*;
 
 const WIDTH: f32 = 1500.0;
@@ -46,6 +46,7 @@ fn connected() -> State {
             "/home/me/shop".to_string(),
             "/home/me/Development".to_string(),
         ],
+        nucleus: Nucleus::default(),
     });
     state.apply(Event::Models(Ok((
         vec![
@@ -141,7 +142,12 @@ fn a_window_without_its_server_says_why_and_offers_to_look_again() {
 #[test]
 fn a_window_with_its_server_and_no_file_draws() {
     let mut state = connected();
-    assert_eq!(drawn(&mut state, "3-connected"), vec![]);
+    assert_eq!(
+        drawn(&mut state, "3-connected"),
+        vec![Action::Willis("home".to_string())]
+    );
+    assert_eq!(state.board, "home");
+    assert!(drawn(&mut state, "3-connected-again").is_empty());
 }
 
 #[test]
@@ -203,8 +209,11 @@ fn a_folder_opened_in_the_tree_is_asked_for() {
     state.apply(Event::Connected {
         version: "1".to_string(),
         roots: vec!["/w".to_string()],
+        nucleus: Nucleus::default(),
     });
     state.dirs.clear();
+    // Isolate folder requests from the separately tested initial home page.
+    state.asked_home = true;
     let asked = drawn(&mut state, "7-tree-asks");
     assert_eq!(
         asked,
@@ -353,6 +362,18 @@ fn a_folder_is_named_by_its_last_part() {
     assert_eq!(short_name("/home/me/shop"), "shop");
     assert_eq!(short_name("/home/me/shop/"), "shop");
     assert_eq!(short_name("/"), "/");
+}
+
+#[test]
+fn the_columns_follow_the_golden_ratio_and_the_chat_is_under_half() {
+    let (tree, page, chat) = golden_columns(1500.0);
+    assert!((tree + page + chat - 1500.0).abs() < 0.1);
+    assert!(tree < chat && chat < page);
+    assert!(chat < 1500.0 * 0.5);
+    assert!(page > 1500.0 * 0.45);
+    let (tree2, page2, chat2) = golden_columns(800.0);
+    assert!(page2 > chat2 && chat2 > tree2);
+    assert!((chat / tree - chat2 / tree2).abs() < 0.01);
 }
 
 #[test]

@@ -52,6 +52,7 @@ pub fn build_hormesis_scene() -> SceneGraph {
 
     let axes = Axes {
         x_range: (-11.0, -3.0, 1.0),
+        x_categories: Vec::new(),
         y_range: (0.0, 140.0, 20.0),
         origin: (80.0, 380.0),
         width: 500.0,

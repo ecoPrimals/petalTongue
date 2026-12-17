@@ -59,7 +59,7 @@ impl Buffer {
 
     /// The file's name without its folders.
     pub fn name(&self) -> &str {
-        self.path.rsplit('/').next().unwrap_or(&self.path)
+        self.path.rsplit(['/', '\\']).next().unwrap_or(&self.path)
     }
 
     /// The language the highlighter should use, from the file's ending.
@@ -78,6 +78,17 @@ impl Buffer {
             _ => "",
         }
     }
+}
+
+/// An image taken from the clipboard and written into the workspace.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// Where it was written, relative to the workspace when that fits.
+    pub path: String,
+    pub width: usize,
+    pub height: usize,
+    /// RGBA, top to bottom, `width * height * 4` bytes.
+    pub rgba: Vec<u8>,
 }
 
 /// A model Gaia can be asked with.
@@ -254,15 +265,108 @@ pub enum GitChanges {
     Failed(String),
 }
 
+/// One primal of the Nucleus, and whether its socket is on this gate.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NucleusSeat {
+    /// `tower`, `node`, `nest`, or `agent`.
+    pub layer: String,
+    /// The primal's name.
+    pub primal: String,
+    /// Its socket was found on this device.
+    pub here: bool,
+}
+
+/// One layer of the Nucleus on this device.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NucleusLayer {
+    /// `tower`, `node`, `nest`, or `agent`.
+    pub name: String,
+    /// How many of its primals answered here.
+    pub here: usize,
+    /// How many that layer is made of.
+    pub of: usize,
+}
+
+/// The Nucleus the IDE's server found on this gate.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Nucleus {
+    /// `lower-willis` when the server knows the seat.
+    pub seat: String,
+    /// The layers, in composition order.
+    pub layers: Vec<NucleusLayer>,
+    /// Each primal the server reported.
+    pub seats: Vec<NucleusSeat>,
+}
+
+impl Nucleus {
+    /// Read the `nucleus` object from a `/api/boot` answer. An older server
+    /// leaves it out, and the window then has nothing to show.
+    pub fn from_boot(boot: &Value) -> Self {
+        Self::from_report(&boot["nucleus"])
+    }
+
+    /// Read a nucleus report. `/api/nucleus` is this object itself.
+    pub fn from_report(body: &Value) -> Self {
+        if !body.is_object() {
+            return Self::default();
+        }
+        let seat = body["seat"].as_str().unwrap_or("").to_string();
+        let layers = body["layers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|layer| {
+                let name = layer["layer"].as_str()?.to_string();
+                Some(NucleusLayer {
+                    name,
+                    here: count(layer, "here"),
+                    of: count(layer, "of"),
+                })
+            })
+            .collect();
+        let seats = body["primals"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|seat| {
+                Some(NucleusSeat {
+                    layer: seat["layer"].as_str()?.to_string(),
+                    primal: seat["primal"].as_str()?.to_string(),
+                    here: seat["here"].as_bool().unwrap_or(false),
+                })
+            })
+            .collect();
+        Self { seat, layers, seats }
+    }
+
+    /// One line for the top of the window.
+    pub fn line(&self) -> String {
+        self.layers
+            .iter()
+            .map(|layer| format!("{} {}/{}", layer.name, layer.here, layer.of))
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+}
+
+fn count(value: &Value, key: &str) -> usize {
+    value[key]
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0)
+}
+
 /// What came back from the server.
 #[derive(Debug, Clone)]
 pub enum Event {
-    /// The server answered: the folders it may open.
+    /// The server answered: the folders it may open, and the Nucleus here.
     Connected {
         /// The server's version.
         version: String,
         /// Folders the IDE may open.
         roots: Vec<String>,
+        /// The Nucleus on this gate. Empty when the server did not say.
+        nucleus: Nucleus,
     },
     /// The server is not there.
     Offline(String),
@@ -293,6 +397,21 @@ pub enum Event {
         /// What the server said.
         found: Result<ChangeReport, String>,
     },
+    /// A page of the terminal.
+    Willis {
+        /// The command that was asked.
+        command: String,
+        /// What it printed.
+        text: String,
+    },
+    /// The git bar heard back from the server.
+    GitNote(String),
+    /// Bytes from the shell, already text.
+    Shell(String),
+    /// The shell ended.
+    ShellClosed(String),
+    /// A fresh reading of which primals answered.
+    Seats(Nucleus),
 }
 
 /// What the user (or an event) asks the link to do.
@@ -317,6 +436,19 @@ pub enum Action {
     Agent(Value),
     /// Read what has changed since the last commit in this folder.
     Changes(String),
+    /// Ask the Lower Willis terminal for one page: `home`, `full`, `body`,
+    /// `experiments`, or `thread N`.
+    Willis(String),
+    /// Stage one path for the next commit. The path is inside the repository.
+    Stage(String),
+    /// Commit what is already staged, with this message.
+    Commit(String),
+    /// Open the shell in the workspace.
+    ShellOpen,
+    /// Send one line to the shell.
+    ShellLine(String),
+    /// Ask again which primals answered on this desk.
+    Seats,
 }
 
 /// Everything the window knows.
@@ -346,8 +478,16 @@ pub struct State {
     pub models: Vec<Model>,
     /// How the models are reached: `squirrel` or `engine`.
     pub via: String,
-    /// The model chosen.
+    /// The model chosen. This is the over-agent.
     pub model: String,
+    /// A second model for a subtask. Empty means the over-agent works alone.
+    pub worker: String,
+    /// Images pasted from the clipboard, newest last. These are already in the chat.
+    pub pictures: Vec<Picture>,
+    /// Images waiting on the chat input, sent with the next question.
+    pub attached: Vec<Picture>,
+    /// Whether Ctrl+V was already down on the previous frame.
+    pub paste_held: bool,
     /// Whether Gaia is told which file is open.
     pub share_file: bool,
     /// Whether this device can let Gaia call its primals.
@@ -371,6 +511,28 @@ pub struct State {
     pending: Option<usize>,
     /// A file to open as soon as the server answers.
     open_first: Option<String>,
+    /// The Nucleus on this gate.
+    pub nucleus: Nucleus,
+    /// Where the die is. `0` is the free space, the one-dot face. Each
+    /// step after that is an open file, in the order they were opened.
+    pub die_step: usize,
+    /// The terminal page shown in the center. Empty means the editor.
+    /// `home`, `full`, `body`, `experiments`, or `thread N`.
+    pub board: String,
+    /// What that page last said.
+    pub board_text: String,
+    /// Home was asked once, so the center opens on the terminal's first page.
+    pub asked_home: bool,
+    /// The message for the next commit of what is staged.
+    pub commit_message: String,
+    /// What the last stage or commit said.
+    pub git_note: String,
+    /// The shell pane is open.
+    pub shell_open: bool,
+    /// What the shell has printed.
+    pub shell_log: String,
+    /// The line waiting to be sent to the shell.
+    pub shell_line: String,
 }
 
 impl State {
@@ -393,6 +555,10 @@ impl State {
             models: Vec::new(),
             via: String::new(),
             model: String::new(),
+            worker: String::new(),
+            pictures: Vec::new(),
+            attached: Vec::new(),
+            paste_held: false,
             share_file: true,
             can_primals: false,
             can_cursor: false,
@@ -404,7 +570,40 @@ impl State {
             writing: false,
             pending: None,
             open_first,
+            nucleus: Nucleus::default(),
+            die_step: 0,
+            board: String::new(),
+            board_text: String::new(),
+            asked_home: false,
+            commit_message: String::new(),
+            git_note: String::new(),
+            shell_open: false,
+            shell_log: String::new(),
+            shell_line: String::new(),
         }
+    }
+
+    /// Append shell output, dropping control sequences and keeping the tail.
+    pub fn hear_shell(&mut self, chunk: &str) {
+        self.shell_log.push_str(&strip_screen(chunk));
+        let extra = self.shell_log.chars().count().saturating_sub(12_000);
+        if extra > 0 {
+            self.shell_log = self.shell_log.chars().skip(extra).collect();
+        }
+    }
+
+    /// Walk the open files. The one-dot face is the free space: the editor
+    /// shows no file. The step past the last file comes back to that face.
+    pub fn walk_die(&mut self, forward: bool) {
+        let n = self.buffers.len();
+        if !forward {
+            self.die_step = self.die_step.saturating_sub(1);
+        } else if self.die_step >= n {
+            self.die_step = 0;
+        } else {
+            self.die_step += 1;
+        }
+        self.current = self.die_step.checked_sub(1);
     }
 
     /// The buffer shown.
@@ -415,13 +614,18 @@ impl State {
     /// Take in something that came back. Returns what to ask for next.
     pub fn apply(&mut self, event: Event) -> Vec<Action> {
         match event {
-            Event::Connected { version, roots } => {
+            Event::Connected {
+                version,
+                roots,
+                nucleus,
+            } => {
                 self.server = Server::Ready(version);
                 if self.workspace.is_empty() {
                     self.workspace = roots.first().cloned().unwrap_or_default();
                     self.workspace_typed.clone_from(&self.workspace);
                 }
                 self.roots = roots;
+                self.nucleus = nucleus;
                 let mut next = vec![Action::Models, Action::Reach];
                 next.extend(self.open_workspace());
                 if let Some(file) = self.open_first.take() {
@@ -487,13 +691,21 @@ impl State {
             Event::Models(Ok((models, via))) => {
                 self.models = models.into_iter().filter(|m| m.tools).collect();
                 self.via = via;
+                if !self.worker.is_empty() && !self.models.iter().any(|m| m.name == self.worker) {
+                    self.worker.clear();
+                }
                 if !self.models.iter().any(|m| m.name == self.model) {
-                    self.model = ["gaia:latest", "gaia-tissue-cortex:latest"]
-                        .iter()
-                        .find(|want| self.models.iter().any(|m| m.name == **want))
-                        .map(ToString::to_string)
-                        .or_else(|| self.models.first().map(|m| m.name.clone()))
-                        .unwrap_or_default();
+                    self.model = [
+                        "hermes4:14b",
+                        "qwen3:8b",
+                        "gaia:latest",
+                        "gaia-tissue-cortex:latest",
+                    ]
+                    .iter()
+                    .find(|want| self.models.iter().any(|m| m.name == **want))
+                    .map(ToString::to_string)
+                    .or_else(|| self.models.first().map(|m| m.name.clone()))
+                    .unwrap_or_default();
                 }
                 Vec::new()
             }
@@ -522,6 +734,34 @@ impl State {
                     self.chat.push(Item::Error(format!(
                         "The connection to the IDE's server ended before Gaia finished: {why}"
                     )));
+                }
+                Vec::new()
+            }
+            Event::Willis { command, text } => {
+                if self.board == command {
+                    self.board_text = text;
+                }
+                Vec::new()
+            }
+            Event::GitNote(text) => {
+                self.git_note = text;
+                if self.workspace.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![Action::Changes(self.workspace.clone())]
+                }
+            }
+            Event::Shell(text) => {
+                self.hear_shell(&text);
+                Vec::new()
+            }
+            Event::ShellClosed(why) => {
+                self.hear_shell(&format!("\n{why}\n"));
+                Vec::new()
+            }
+            Event::Seats(nucleus) => {
+                if !nucleus.seat.is_empty() {
+                    self.nucleus = nucleus;
                 }
                 Vec::new()
             }
@@ -582,6 +822,7 @@ impl State {
 
     /// The user picked a file: show it, reading it when it is not open yet.
     pub fn want_file(&mut self, path: &str) -> Vec<Action> {
+        self.board.clear();
         if let Some(n) = self.buffers.iter().position(|b| b.path == path) {
             self.current = Some(n);
             return Vec::new();
@@ -613,6 +854,7 @@ impl State {
             Some(c) => Some(c.min(self.buffers.len() - 1)),
             None => None,
         };
+        self.die_step = self.current.map_or(0, |c| c + 1);
     }
 
     /// After a refused save: drop what is in the editor and read the file
@@ -660,6 +902,7 @@ impl State {
                     self.buffers.len() - 1
                 };
                 self.current = Some(n);
+                self.die_step = n + 1;
                 if let Some(proposal) = waiting {
                     self.apply_proposal(proposal);
                 }
@@ -676,10 +919,25 @@ impl State {
 
     /// Send what is typed to Gaia.
     pub fn ask(&mut self) -> Vec<Action> {
-        let text = self.input.trim().to_string();
-        if text.is_empty() || self.running || self.model.is_empty() || self.workspace.is_empty() {
+        let typed = self.input.trim().to_string();
+        if (typed.is_empty() && self.attached.is_empty())
+            || self.running
+            || self.model.is_empty()
+            || self.workspace.is_empty()
+        {
             return Vec::new();
         }
+        let text = if self.attached.is_empty() {
+            typed
+        } else {
+            let paths: Vec<String> = self.attached.iter().map(|p| p.path.clone()).collect();
+            self.pictures.extend(self.attached.drain(..));
+            if typed.is_empty() {
+                format!("pasted {}", paths.join(" "))
+            } else {
+                format!("{typed}\n{}", paths.join(" "))
+            }
+        };
         self.input.clear();
         self.chat.push(Item::User(text.clone()));
         self.running = true;
@@ -688,8 +946,14 @@ impl State {
             .buffer()
             .filter(|_| self.share_file)
             .map(|b| b.path.clone());
+        let worker = if self.worker.is_empty() || self.worker == self.model {
+            Value::Null
+        } else {
+            Value::String(self.worker.clone())
+        };
         vec![Action::Agent(serde_json::json!({
-            "t": "ask", "text": text, "model": self.model, "workspace": self.workspace,
+            "t": "ask", "text": text, "model": self.model, "worker": worker,
+            "workspace": self.workspace,
             "open": open, "selection": null,
             "primals": self.can_primals && self.use_primals,
             "cursor": self.can_cursor && self.use_cursor,
@@ -712,6 +976,8 @@ impl State {
         }
         let had_any = !self.chat.is_empty();
         self.chat.clear();
+        self.pictures.clear();
+        self.attached.clear();
         self.pending = None;
         if had_any {
             vec![Action::Agent(serde_json::json!({ "t": "reset" }))]
@@ -980,6 +1246,29 @@ fn proposal_of(sent: &Value) -> Option<Proposal> {
         change,
         applied: None,
     })
+}
+
+/// Drop terminal colour sequences so the pane can show the words.
+fn strip_screen(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            if chars.peek() == Some(&'[') {
+                chars.next();
+                for skipped in chars.by_ref() {
+                    if skipped.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if c != '\r' {
+            out.push(c);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

@@ -42,6 +42,7 @@ pub fn build_pk_decay_scene() -> SceneGraph {
 
     let axes = Axes {
         x_range: (0.0, 24.0, 4.0),
+        x_categories: Vec::new(),
         y_range: (0.0, 110.0, 20.0),
         origin: (80.0, 380.0),
         width: 500.0,

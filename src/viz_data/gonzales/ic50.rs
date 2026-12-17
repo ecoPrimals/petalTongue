@@ -40,6 +40,7 @@ pub fn build_ic50_scene() -> SceneGraph {
 
     let axes = Axes {
         x_range: (-10.0, -4.0, 1.0),
+        x_categories: Vec::new(),
         y_range: (0.0, 110.0, 20.0),
         origin: (80.0, 380.0),
         width: 500.0,

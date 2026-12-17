@@ -20,7 +20,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 use super::http::{Door, Failure, TOKEN_HEADER, query};
-use super::state::{ChangeReport, Entry, Event, GitChange, Model, NotSaved};
+use super::state::{ChangeReport, Entry, Event, GitChange, Model, NotSaved, Nucleus};
 
 /// The port the IDE's server listens on unless told otherwise.
 pub const DEFAULT_PORT: u16 = 3142;
@@ -93,6 +93,8 @@ pub struct Link {
     wake: Wake,
     /// The way into the agent's conversation, while one is open.
     agent: Arc<Mutex<Option<UnboundedSender<String>>>>,
+    /// The way into the shell, while one is open.
+    shell: Arc<Mutex<Option<UnboundedSender<String>>>>,
 }
 
 impl Link {
@@ -111,6 +113,7 @@ impl Link {
             events,
             wake,
             agent: Arc::new(Mutex::new(None)),
+            shell: Arc::new(Mutex::new(None)),
         })
     }
 
@@ -131,9 +134,28 @@ impl Link {
         let place = self.place.clone();
         self.ask(async move {
             match boot(&place).await {
-                Ok((version, roots)) => Event::Connected { version, roots },
+                Ok((version, roots, nucleus)) => Event::Connected {
+                    version,
+                    roots,
+                    nucleus,
+                },
                 Err(why) => Event::Offline(why),
             }
+        });
+    }
+
+    /// Ask which primals answered. A miss leaves the last reading in place.
+    pub fn seats(&self) {
+        let place = self.place.clone();
+        self.ask(async move {
+            let nucleus = match place.door() {
+                Ok(door) => match door.get("/api/nucleus").await {
+                    Ok(answer) => Nucleus::from_report(&answer),
+                    Err(_) => Nucleus::default(),
+                },
+                Err(_) => Nucleus::default(),
+            };
+            Event::Seats(nucleus)
         });
     }
 
@@ -218,6 +240,95 @@ impl Link {
         });
     }
 
+    /// Stage one path, then say what the server answered.
+    pub fn stage(&self, repo: String, path: String) {
+        let place = self.place.clone();
+        self.ask(async move {
+            let note = match place.door() {
+                Ok(door) => door
+                    .post(
+                        "/api/git/stage",
+                        &json!({ "repo": repo, "paths": [path] }),
+                    )
+                    .await
+                    .map(|v| v["ok"].as_bool().map_or_else(|| "staged".to_string(), |_| "staged".to_string()))
+                    .unwrap_or_else(|e| e.why),
+                Err(e) => e,
+            };
+            Event::GitNote(note)
+        });
+    }
+
+    /// Commit what is already staged.
+    pub fn commit(&self, repo: String, message: String) {
+        let place = self.place.clone();
+        self.ask(async move {
+            let note = match place.door() {
+                Ok(door) => door
+                    .post("/api/git/commit", &json!({ "repo": repo, "message": message }))
+                    .await
+                    .map(|v| {
+                        v["summary"]
+                            .as_str()
+                            .unwrap_or("committed")
+                            .to_string()
+                    })
+                    .unwrap_or_else(|e| e.why),
+                Err(e) => e,
+            };
+            Event::GitNote(note)
+        });
+    }
+
+    /// Open a shell in `cwd` when one is not already open.
+    pub fn shell_open(&self, cwd: &str) {
+        let Ok(mut way) = self.shell.lock() else {
+            return;
+        };
+        if way.as_ref().is_some_and(|open| !open.is_closed()) {
+            return;
+        }
+        let (sender, outgoing) = unbounded_channel();
+        *way = Some(sender);
+        drop(way);
+        let (place, events, wake, cwd) = (
+            self.place.clone(),
+            self.events.clone(),
+            Arc::clone(&self.wake),
+            cwd.to_string(),
+        );
+        let way = Arc::clone(&self.shell);
+        self.runtime.spawn(async move {
+            let why = shell_session(&place, &cwd, outgoing, &events, &wake).await;
+            if let Ok(mut way) = way.lock() {
+                *way = None;
+            }
+            let _ = events.send(Event::ShellClosed(why));
+            wake();
+        });
+    }
+
+    /// Send one line to the open shell.
+    pub fn shell_line(&self, line: String) {
+        if let Ok(way) = self.shell.lock()
+            && let Some(open) = way.as_ref()
+        {
+            let _ = open.send(line);
+        }
+    }
+
+    /// Ask the Lower Willis terminal for one of its pages.
+    pub fn willis(&self, command: String) {
+        self.ask(async move {
+            let asked = command.clone();
+            let text = match tokio::task::spawn_blocking(move || terminal_page(&asked)).await {
+                Ok(text) => text,
+                Err(e) => format!("the terminal could not be asked ({e})"),
+            };
+            Event::Willis { command, text }
+        });
+    }
+
     /// Ask which models there are.
     pub fn models(&self) {
         let place = self.place.clone();
@@ -288,7 +399,7 @@ impl Link {
 
 /// What the window needs to start. An older server has no `/api/boot`;
 /// say so, since nothing else it offers tells which folders may be opened.
-async fn boot(place: &Place) -> Result<(String, Vec<String>), String> {
+async fn boot(place: &Place) -> Result<(String, Vec<String>, Nucleus), String> {
     let door = place.door()?;
     let answer = match door.get("/api/boot").await {
         Ok(answer) => answer,
@@ -308,7 +419,71 @@ async fn boot(place: &Place) -> Result<(String, Vec<String>), String> {
         .filter_map(|root| root.as_str().map(str::to_string))
         .collect();
     let version = answer["version"].as_str().unwrap_or("?").to_string();
-    Ok((version, roots))
+    Ok((version, roots, Nucleus::from_boot(&answer)))
+}
+
+/// Carry one shell until it ends.
+async fn shell_session(
+    place: &Place,
+    cwd: &str,
+    mut outgoing: UnboundedReceiver<String>,
+    events: &Sender<Event>,
+    wake: &Wake,
+) -> String {
+    let door = match place.door() {
+        Ok(door) => door,
+        Err(why) => return why,
+    };
+    let mut request = match format!(
+        "ws://{}/api/terminal?cwd={}",
+        door.host,
+        query(cwd)
+    )
+    .into_client_request()
+    {
+        Ok(request) => request,
+        Err(e) => return format!("the shell's address is not valid ({e})"),
+    };
+    match door.token.parse() {
+        Ok(token) => {
+            request.headers_mut().insert(TOKEN_HEADER, token);
+        }
+        Err(_) => return "the session token cannot be sent as a header".to_string(),
+    }
+    let (mut socket, _) = match tokio_tungstenite::connect_async(request).await {
+        Ok(connected) => connected,
+        Err(e) => return format!("the shell could not be reached ({e})"),
+    };
+    loop {
+        tokio::select! {
+            line = outgoing.recv() => {
+                let Some(line) = line else {
+                    return "the window closed the shell".to_string();
+                };
+                let frame = json!({ "t": "i", "d": format!("{line}\r") }).to_string();
+                if let Err(e) = socket.send(Message::text(frame)).await {
+                    return format!("the line could not be sent ({e})");
+                }
+            }
+            heard = socket.next() => match heard {
+                Some(Ok(Message::Binary(bytes))) => {
+                    let text = String::from_utf8_lossy(&bytes).to_string();
+                    let _ = events.send(Event::Shell(text));
+                    wake();
+                }
+                Some(Ok(Message::Text(text))) => {
+                    if text.contains("\"t\":\"x\"") || text.contains("\"t\": \"x\"") {
+                        return format!("the shell ended ({text})");
+                    }
+                    let _ = events.send(Event::Shell(text.to_string()));
+                    wake();
+                }
+                Some(Ok(_)) => {}
+                Some(Err(e)) => return format!("the shell stopped ({e})"),
+                None => return "the shell closed".to_string(),
+            }
+        }
+    }
 }
 
 /// Carry one conversation with the agent until it ends; why it ended.
@@ -419,6 +594,77 @@ fn models_of(answer: &Value) -> (Vec<Model>, String) {
         models,
         answer["via"].as_str().unwrap_or("engine").to_string(),
     )
+}
+
+/// A terminal command the window may ask. Anything else is refused.
+pub(crate) fn accepted_page(command: &str) -> Option<&str> {
+    match command {
+        "home" | "full" | "body" | "experiments" => Some(command),
+        other => {
+            let id = other.strip_prefix("thread ")?;
+            id.chars()
+                .all(|c| c.is_ascii_digit())
+                .then_some(other)
+                .filter(|_| !id.is_empty() && id.len() <= 2)
+        }
+    }
+}
+
+/// Where the installed terminal is, on this device.
+fn terminal_exe() -> Option<std::path::PathBuf> {
+    if let Some(given) = std::env::var_os("LOWER_WILLIS_EXE") {
+        let path = std::path::PathBuf::from(given);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        let path = std::path::PathBuf::from(appdata).join(
+            r"Microsoft\Windows\Start Menu\Programs\Lower Willis\lower-willis.exe",
+        );
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(std::path::PathBuf::from)?;
+    let path = home.join(".local").join("bin").join("lower-willis");
+    path.is_file().then_some(path)
+}
+
+/// Run one page of the terminal and return what it printed.
+fn terminal_page(command: &str) -> String {
+    let Some(command) = accepted_page(command) else {
+        return format!("{command} is not a page of the terminal");
+    };
+    let Some(exe) = terminal_exe() else {
+        return "The Lower Willis terminal is not installed for this user.".to_string();
+    };
+    // One allowed page per invocation. Interactive mode prints home first.
+    let mut page = std::process::Command::new(&exe);
+    page.args(command.split_ascii_whitespace());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        page.creation_flags(0x0800_0000);
+    }
+    match page.output() {
+        Ok(out) => {
+            let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+            let err = String::from_utf8_lossy(&out.stderr);
+            if !err.trim().is_empty() {
+                text.push('\n');
+                text.push_str(err.trim());
+            }
+            if text.trim().is_empty() {
+                "The terminal answered with nothing.".to_string()
+            } else {
+                text
+            }
+        }
+        Err(e) => format!("the terminal did not answer ({e})"),
+    }
 }
 
 #[cfg(test)]

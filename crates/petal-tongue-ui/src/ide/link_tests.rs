@@ -268,7 +268,7 @@ fn the_server_is_found_with_its_version_and_its_folders() {
     let server = stand_in(Kind::Current);
     let (link, events, woken) = linked(&server.place);
     link.connect();
-    let Event::Connected { version, roots } = next(&events) else {
+    let Event::Connected { version, roots, .. } = next(&events) else {
         panic!("the server is there");
     };
     assert_eq!(version, "9.9.9");
@@ -571,4 +571,13 @@ fn the_place_of_the_token_follows_the_port() {
     let other = Place::on_this_device(3143);
     assert_eq!(other.host, "127.0.0.1:3143");
     assert!(other.token_file.ends_with("gaia-ide-3143.token"));
+}
+
+#[test]
+fn only_the_terminal_pages_are_asked() {
+    assert_eq!(super::accepted_page("home"), Some("home"));
+    assert_eq!(super::accepted_page("thread 7"), Some("thread 7"));
+    assert_eq!(super::accepted_page("install"), None);
+    assert_eq!(super::accepted_page("thread "), None);
+    assert_eq!(super::accepted_page("status"), None);
 }

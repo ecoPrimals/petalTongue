@@ -10,6 +10,7 @@ fn connected() -> State {
     state.apply(Event::Connected {
         version: "4.57.0".to_string(),
         roots: vec!["/work".to_string(), "/other".to_string()],
+        nucleus: Nucleus::default(),
     });
     state.apply(Event::Models(Ok((
         vec![
@@ -58,6 +59,7 @@ fn the_first_folder_the_server_may_open_becomes_the_workspace() {
     let next = state.apply(Event::Connected {
         version: "4.57.0".to_string(),
         roots: vec!["/work".to_string(), "/other".to_string()],
+        nucleus: Nucleus::default(),
     });
     assert_eq!(state.server, Server::Ready("4.57.0".to_string()));
     assert_eq!(state.workspace, "/work");
@@ -82,6 +84,7 @@ fn a_folder_and_a_file_named_at_the_start_are_opened() {
     let next = state.apply(Event::Connected {
         version: "1".to_string(),
         roots: vec!["/work".to_string(), "/other".to_string()],
+        nucleus: Nucleus::default(),
     });
     assert_eq!(state.workspace, "/other/deep");
     assert!(next.contains(&Action::List("/other/deep".to_string())));
@@ -331,6 +334,29 @@ fn closing_a_file_keeps_the_same_file_shown() {
 }
 
 #[test]
+fn the_nucleus_agent_model_is_chosen_when_it_is_here() {
+    let mut state = State::new(None, None);
+    state.apply(Event::Models(Ok((
+        vec![
+            Model {
+                name: "qwen3:8b".to_string(),
+                tools: true,
+            },
+            Model {
+                name: "hermes4:14b".to_string(),
+                tools: true,
+            },
+            Model {
+                name: "gaia:latest".to_string(),
+                tools: true,
+            },
+        ],
+        "squirrel".to_string(),
+    ))));
+    assert_eq!(state.model, "hermes4:14b");
+}
+
+#[test]
 fn only_models_that_can_use_tools_are_offered_and_gaia_is_chosen() {
     let state = connected();
     let names: Vec<&str> = state.models.iter().map(|m| m.name.as_str()).collect();
@@ -368,7 +394,7 @@ fn asking_sends_the_words_the_model_the_folder_and_the_open_file() {
     assert_eq!(
         next,
         vec![Action::Agent(json!({
-            "t": "ask", "text": "what does this do?", "model": "gaia:latest",
+            "t": "ask", "text": "what does this do?", "model": "gaia:latest", "worker": null,
             "workspace": "/work", "open": "/work/a.rs", "selection": null,
             "primals": false, "cursor": false,
         }))]
@@ -977,4 +1003,66 @@ fn the_words_for_a_change() {
     assert_eq!(word('.', 'D', false), "deleted");
     assert_eq!(word('R', '.', false), "renamed");
     assert_eq!(word('.', 'M', true), "conflict");
+}
+
+#[test]
+fn the_one_dot_is_the_free_space() {
+    let mut state = connected();
+    state.apply(Event::Opened(
+        "/work/a.rs".to_string(),
+        Ok(("a".to_string(), None)),
+    ));
+    state.apply(Event::Opened(
+        "/work/b.rs".to_string(),
+        Ok(("b".to_string(), None)),
+    ));
+    assert_eq!(state.die_step, 2);
+    state.walk_die(true);
+    assert_eq!(state.die_step, 0);
+    assert_eq!(state.current, None);
+    state.walk_die(true);
+    assert_eq!(state.die_step, 1);
+    assert_eq!(state.buffer().map(|buffer| buffer.path.as_str()), Some("/work/a.rs"));
+    state.walk_die(false);
+    assert_eq!(state.die_step, 0);
+}
+
+#[test]
+fn the_window_reads_the_nucleus_the_server_reports() {
+    let nucleus = Nucleus::from_boot(&json!({
+        "nucleus": {
+            "seat": "lower-willis",
+            "layers": [
+                { "layer": "tower", "here": 2, "of": 2 },
+                { "layer": "node", "here": 0, "of": 1 }
+            ],
+            "primals": [
+                { "layer": "tower", "primal": "bearDog", "here": true },
+                { "layer": "node", "primal": "toadStool", "here": false }
+            ]
+        }
+    }));
+    assert_eq!(nucleus.seat, "lower-willis");
+    assert_eq!(nucleus.line(), "tower 2/2 · node 0/1");
+    assert_eq!(nucleus.seats.len(), 2);
+    assert!(nucleus.seats[0].here);
+    assert!(!nucleus.seats[1].here);
+    let mut state = State::new(None, None);
+    state.apply(Event::Connected {
+        version: "1".to_string(),
+        roots: vec!["/work".to_string()],
+        nucleus: nucleus.clone(),
+    });
+    assert_eq!(state.nucleus, nucleus);
+}
+
+#[test]
+fn shell_output_keeps_the_words_and_a_git_note_rereads_changes() {
+    let mut state = State::new(Some("/work".into()), None);
+    state.hear_shell("ok\u{1b}[32m green\u{1b}[0m\r\n");
+    assert!(state.shell_log.contains("ok green"));
+    assert!(!state.shell_log.contains('\u{1b}'));
+    let next = state.apply(Event::GitNote("nothing staged".into()));
+    assert_eq!(state.git_note, "nothing staged");
+    assert_eq!(next, vec![Action::Changes("/work".into())]);
 }
